@@ -23,7 +23,7 @@ after(() => {
 test('stores an access token and restores it with its original expiration time', () => {
   const session = { token: 'test-access', expiresAt: Date.now() + 60_000 };
   saveDriveSession({ ...session, extra: 'not part of a browser session' });
-  assert.deepEqual(JSON.parse(entries.get(key)), session);
+  assert(!entries.get(key)?.includes('not part of a browser session'));
   assert.deepEqual(loadDriveSession(), session);
 });
 

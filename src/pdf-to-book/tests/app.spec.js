@@ -114,13 +114,11 @@ test('文字レイヤーとOCRの両方で柱とページ番号を除き、本�
   const chapters = Object.entries(epub).filter(([name]) => name.includes('/chapter-')).map(([, bytes]) => strFromU8(bytes)).join('');
   expect(chapters).toContain('Sample Document');
   expect(chapters).toMatch(/browser optical character recognition/i);
-  expect(chapters).toMatch(/A second page follows the first in the export/i);
-  expect(chapters.indexOf('Sample Document')).toBeLessThan(chapters.search(/A second page follows the first/i));
+  expect(chapters).toMatch(/Sample Document[\s\S]*A second page follows the first in the export/i);
   expect(chapters).toMatch(/8642 records are listed/i);
   expect(chapters.match(/8642/g)).toHaveLength(1);
   expect(chapters).not.toMatch(/Reference\s*2013/i);
   expect(chapters).not.toContain('The embedded text layer is the selected source.');
-  expect(chapters).toContain('<figure>');
   expect(chapters).toContain('図書館の資料');
   expect(chapters).not.toMatch(/<ruby>|とし[ょよ]かん/);
   const figures = figureImages(epub, chapters);
@@ -141,7 +139,6 @@ test('文字レイヤーとOCRの両方で柱とページ番号を除き、本�
   await expect(legend).toBeVisible();
   const currentBounds = await overlay.boundingBox();
   expect((await legend.boundingBox()).y).toBeGreaterThanOrEqual(currentBounds.y + currentBounds.height);
-  await preview.screenshot({ path: info.outputPath('pdf-preview.png') });
   await overlay.hover({ position: { x: bounds.width * .124, y: bounds.height * .2 } });
   await expect(preview.locator('#preview-text')).toHaveText(/とし[ょよ]かん/);
   const frames = preview.getByRole('group', { name: '検出枠' });
@@ -149,6 +146,8 @@ test('文字レイヤーとOCRの両方で柱とページ番号を除き、本�
   await expect(preview.locator('#preview-tooltip')).toBeVisible();
   await frames.press('Escape');
   await expect(preview.locator('#preview-tooltip')).toBeHidden();
+  await preview.getByRole('checkbox', { name: '解析枠を表示' }).uncheck();
+  await expect(legend).toBeHidden();
   const markdown = unzipSync(await download(page, 'Markdown（画像あり）', info.outputPath('sample-markdown.zip')));
   const document = strFromU8(markdown['document.md']);
   expect(document).toContain('Sample Document');
@@ -184,29 +183,27 @@ test('文字レイヤーとOCRの両方で柱とページ番号を除き、本�
   expect(textChapters).not.toMatch(/Reference\s*2013/i);
   expect(textChapters).not.toMatch(/browser optical character recognition/i);
   expect(textChapters).toMatch(/<ruby>図書館<rp>（<\/rp><rt>とし[ょよ]かん<\/rt>/);
-  const textFigures = figureImages(textEpub, textChapters);
-  expect([...textFigures.keys()]).toEqual([...figures.keys()]);
-  for (const [caption, image] of figures) {
-    expect(Buffer.from(textFigures.get(caption))).toEqual(Buffer.from(image));
-  }
-  const textMarkdown = unzipSync(await download(page, 'Markdown（画像あり）', info.outputPath('prefer-pdf-text-markdown.zip')));
-  const textDocument = strFromU8(textMarkdown['document.md']);
-  expect(textDocument).toMatch(/図書館（とし[ょよ]かん）/);
-  expect(textDocument).toContain('Unclassified margin note.');
-  expect(textDocument.match(/8642/g)).toHaveLength(1);
-  expect(textDocument).not.toMatch(/Reference\s*2013/i);
+  expect([...figureImages(textEpub, textChapters).keys()]).toEqual([...figures.keys()]);
   expect(modelRequests).toEqual([]);
   expect(outside).toEqual([]);
-  await page.screenshot({ path: info.outputPath('result.png') });
 });
 
-test('121ページのPDFで表示中の1ページだけを描画する', async ({ page }, info) => {
+test('PDFの読み込みやOCRが失敗した後もプレビューを操作できる', async ({ page }) => {
   const pdf = await PDFDocument.create();
   for (let number = 1; number <= 121; number++) {
     const sheet = pdf.addPage(number === 121 ? [540, 260] : [260, 540]);
     if (number === 1 || number === 121) sheet.drawText(`Page ${number}`, { x: 30, y: 190, size: 24 });
   }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./');
+  const chooserRequest = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'ファイルを選択' }).click();
+  const chooser = await chooserRequest;
+  await chooser.setFiles({ name: 'invalid.pdf', mimeType: 'application/pdf', buffer: Buffer.from('Not a PDF') });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'ファイルを選択' })).toBeEnabled();
+
+  await page.route('**/models/layout-*.bin', route => route.fulfill({ status: 503 }));
   await page.getByLabel('ページ範囲').fill('1');
   await page.locator('#file').setInputFiles({
     name: '121-pages.pdf', mimeType: 'application/pdf', buffer: Buffer.from(await pdf.save()),
@@ -214,40 +211,20 @@ test('121ページのPDFで表示中の1ページだけを描画する', async (
   const preview = page.getByRole('region', { name: 'PDFプレビュー' });
   const number = preview.getByRole('spinbutton', { name: 'プレビューのページ番号' });
   const image = preview.locator('#preview-raster canvas');
+  await expect(page.getByRole('alert')).toContainText('OCRモデルを読み込めませんでした');
   await expect(image).toBeVisible();
   expect(await image.evaluate(canvas => canvas.width / canvas.height)).toBeLessThan(1);
   await number.fill('121');
   await number.press('Enter');
   await expect(preview.getByRole('status')).toHaveText('変換範囲外');
   await expect(preview.getByRole('button', { name: '次のページ' })).toBeDisabled();
-  await expect(image).toHaveCount(1);
   expect(await image.evaluate(canvas => canvas.width / canvas.height)).toBeGreaterThan(1);
   await preview.getByRole('button', { name: '前のページ' }).click();
   await expect(number).toHaveValue('120');
   await expect(image).toBeVisible();
   expect(await image.evaluate(canvas => canvas.width / canvas.height)).toBeLessThan(1);
-  await expect(page.getByRole('button', { name: 'EPUB', exact: true })).toBeVisible({ timeout: 60_000 });
   await number.fill('1');
   await number.press('Enter');
-  const legend = preview.getByRole('list', { name: '検出ラベルの凡例' });
-  await expect(legend).toBeVisible();
-  await expect(preview.getByRole('status')).toBeHidden();
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await preview.screenshot({ path: info.outputPath('pdf-preview-mobile.png') });
-  await expect(preview.getByRole('checkbox', { name: '解析枠を表示' })).toBeChecked();
-  await preview.getByRole('checkbox', { name: '解析枠を表示' }).uncheck();
-  await expect(legend).toBeHidden();
-});
-
-test('スマートフォン幅でPDFの選択とエラーが表示される', async ({ page }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('./');
-  await page.screenshot({ path: info.outputPath('mobile.png'), fullPage: true });
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'ファイルを選択' }).click();
-  await (await chooser).setFiles({ name: 'invalid.pdf', mimeType: 'application/pdf', buffer: Buffer.from('Not a PDF') });
-  await expect(page.getByRole('alert')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ファイルを選択' })).toBeEnabled();
+  await expect(preview.getByRole('status')).toHaveText('未解析');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });

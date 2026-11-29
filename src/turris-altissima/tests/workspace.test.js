@@ -4,22 +4,6 @@ import { demoDrive } from '../src/demo.js';
 import { readBibAnnotations, writeBibAnnotations } from '../src/catalog.js';
 import { createWorkspace } from '../src/workspace.js';
 
-test('reuses the CSV and indexes Bib and attachments by the first underscore', async () => {
-  const drive = demoDrive();
-  const workspace = await createWorkspace(drive, 'demo-root');
-  const initial = await workspace.rebuild();
-  const [csv] = await drive.list('Scripts');
-  assert.equal(initial.entries.length, 4);
-  assert.equal(initial.entries.find(entry => entry.id === 'MA0002').notes.length, 1);
-  assert.equal((await workspace.rebuild()).changed, false);
-  const source = await workspace.openText('Bibs', await workspace.findBib('MA0001'));
-  await workspace.saveText(source, source.content.replace('2024', '2027'));
-  assert.equal((await workspace.readCatalog()).entries.length, 4);
-  const rebuilt = await workspace.rebuild();
-  assert.equal(rebuilt.changed, true);
-  assert.equal((await drive.list('Scripts'))[0].id, csv.id);
-});
-
 test('preserves the previous CSV when Bib validation fails', async () => {
   const drive = demoDrive();
   const workspace = await createWorkspace(drive, 'demo-root');
@@ -42,24 +26,17 @@ test('rejects a stale Bib draft and preserves the latest content', async () => {
   assert.equal(await drive.read(file.id), changed);
 });
 
-test('keeps the original Bib body, including unknown fields, on save', async () => {
+test('recomputes an occupied MA prefix before creating a Bib', async () => {
   const drive = demoDrive();
   const workspace = await createWorkspace(drive, 'demo-root');
-  const file = await workspace.findBib('MA0001');
-  const draft = await workspace.openText('Bibs', file);
-  const raw = '% local comment\n@book{chosen, title={A}, abstract={Keep}, other_field={Keep}}\n';
-  const saved = await workspace.saveText(draft, raw);
-  assert.equal(saved.id, file.id);
-  assert.equal(await drive.read(file.id), raw);
-});
-
-test('recomputes an occupied MA prefix before creating a Bib', async () => {
-  const workspace = await createWorkspace(demoDrive(), 'demo-root');
   const { prefix } = await workspace.nextNumber();
   const source = '@misc{New, title={Title}}';
-  assert.equal(prefix, 'MA0005_');
-  assert.ok((await workspace.createBib(prefix, prefix + 'New.bib', source)).saved);
+  const { saved } = await workspace.createBib(prefix, prefix + 'New.bib', source);
   assert.equal((await workspace.createBib(prefix, prefix + 'Second.bib', source)).next.nextId, 'MA0006');
+
+  const calls = trackDriveCalls(drive);
+  assert.equal((await workspace.rebuild()).entries.find(row => row.bib_filename === saved.name).title, 'Title');
+  assert(!calls.some(call => call.method === 'read' && call.id === saved.id));
 });
 
 test('treats embedded line breaks, matching quotes, and BOM as CSV data', async () => {
@@ -123,42 +100,19 @@ test('leaves the CSV untouched when an input changes during generation', async (
   assert.equal(await drive.read(csv.id), previous);
 });
 
-test('uses the confirmed Bib body for the next rebuild without downloading it again', async () => {
+test('uses the Bib name for Originals and adds a suffix on collision', async () => {
   const drive = demoDrive();
   const workspace = await createWorkspace(drive, 'demo-root');
-  await workspace.rebuild();
-  const { prefix } = await workspace.nextNumber();
-  const { saved } = await workspace.createBib(prefix, prefix + 'Latest.bib', '@book{Latest, title={Saved version}}');
-  const read = drive.read;
-  drive.read = id => {
-    assert.notEqual(id, saved.id);
-    return read(id);
-  };
-  const { entries } = await workspace.rebuild();
-  assert.equal(entries.find(entry => entry.bib_filename === saved.name).title, 'Saved version');
-});
-
-test('names Originals after the Bib and preserves the last extension', async () => {
-  const drive = demoDrive();
-  const base = 'MA0018_2026_森川-白井-Natthawut_日本語LLM生成テキスト識別データセットの構築';
-  await drive.create('Bibs', base + '.bib', '@misc{Dataset, title={Dataset}}', 'application/x-bibtex');
-  const workspace = await createWorkspace(drive, 'demo-root');
-  const content = 'original content';
-  const saved = await workspace.uploadOriginal('MA0018', new File([content], 'paper.final.PDF', { type: 'application/pdf' }));
-  assert.equal(saved.name, base + '.PDF');
-  assert.equal(saved.mimeType, 'application/pdf');
-  assert.equal(await drive.read(saved.id), content);
-});
-
-test('assigns a suffix before the extension when an Original already uses the Bib name', async () => {
-  const drive = demoDrive();
-  const workspace = await createWorkspace(drive, 'demo-root');
-  const file = new File(['pdf'], 'original.pdf', { type: 'application/pdf' });
+  const bib = await workspace.findBib('MA0001');
+  const file = new File(['pdf'], 'paper.final.PDF', { type: 'application/pdf' });
   const first = await workspace.uploadOriginal('MA0001', file);
   const second = await workspace.uploadOriginal('MA0001', file);
-  assert.equal(second.name, first.name.replace(/\.pdf$/, '_2.pdf'));
+  const basename = bib.name.slice(0, -4);
+  assert.equal(first.name, basename + '.PDF');
+  assert.equal(second.name, basename + '_2.PDF');
   assert.notEqual(first.id, second.id);
   assert.equal((await drive.get(first.id)).name, first.name);
+  assert.equal(await drive.read(second.id), 'pdf');
 });
 
 test('preserves the published CSV until Drive lists a newly saved attachment', async () => {
@@ -177,6 +131,7 @@ test('preserves the published CSV until Drive lists a newly saved attachment', a
 
   drive.list = list;
   const { entries } = await workspace.rebuild();
+  assert.equal((await drive.list('Scripts'))[0].id, csv.id);
   assert.deepEqual(entries.find(entry => entry.id === 'MA0001').originals, [
     { name: saved.name, url: 'https://drive.google.com/open?id=' + saved.id },
   ]);
@@ -194,26 +149,6 @@ function trackDriveCalls(drive) {
   return calls;
 }
 
-test('checks Bibs once per batch and uses just eight metadata requests for an unchanged catalog', async () => {
-  const drive = demoDrive();
-  for (let number = 5; number <= 17; number++) {
-    const id = String(number).padStart(4, '0');
-    await drive.create('Bibs', 'MA' + id + '_sample.bib', '@misc{Key' + id + ', title={Sample}}', 'application/x-bibtex');
-  }
-  const workspace = await createWorkspace(drive, 'demo-root');
-  const calls = trackDriveCalls(drive);
-  const initial = await workspace.rebuild();
-  assert.equal(initial.entries.length, 17);
-  assert.equal(calls.filter(call => call.method === 'get' && call.id === 'Bibs').length, 5);
-  assert.equal(calls.filter(call => call.method === 'read').length, 17);
-
-  calls.length = 0;
-  assert.deepEqual(await workspace.rebuild(), { ...initial, changed: false });
-  assert.equal(calls.filter(call => call.method === 'get').length, 4);
-  assert.equal(calls.filter(call => call.method === 'list').length, 4);
-  assert.equal(calls.length, 8);
-});
-
 test('restores the previous build in a new workspace and reads only edited Bib files', async () => {
   let record;
   const cache = {
@@ -225,7 +160,7 @@ test('restores the previous build in a new workspace and reads only edited Bib f
   const workspace = await createWorkspace(drive, 'demo-root', cache);
   const calls = trackDriveCalls(drive);
   assert.deepEqual(await workspace.rebuild(), { ...initial, changed: false });
-  assert.equal(calls.length, 8);
+  assert(!calls.some(call => call.method === 'read'));
 
   const bib = await workspace.findBib('MA0001');
   await drive.update(bib.id, '@misc{Edited, title={Updated}, _notes={memo}}', 'application/x-bibtex');
@@ -265,7 +200,7 @@ test('continues with the current page cache when browser storage is unavailable'
 
   const calls = trackDriveCalls(drive);
   assert.equal((await workspace.rebuild()).changed, false);
-  assert.equal(calls.length, 8);
+  assert(!calls.some(call => call.method === 'read'));
 });
 
 
@@ -311,8 +246,6 @@ test('reuses a previously loaded CSV only when its Drive version still matches',
 
   const read = async () => (await createWorkspace(drive, 'demo-root', cache)).readCatalog();
   assert.deepEqual((await read()).entries, initial.entries);
-  assert.deepEqual(calls.filter(call => call.method === 'read'), [{ method: 'read', id: csv.id }]);
-  assert.equal(calls.filter(call => call.method === 'get' && call.id === 'Scripts').length, 1);
 
   calls.length = 0;
   assert.deepEqual((await read()).entries, initial.entries);

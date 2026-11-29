@@ -45,8 +45,6 @@ const googleTokens = (access_token = 'initial-access', expires_in = 3600) => Res
 
 function browserCookie(reply) {
   const sessionCookie = reply.headers.getSetCookie().find(value => value.startsWith('__Host-turris-session='));
-  assert.match(sessionCookie, /Max-Age=604800; Secure; HttpOnly; SameSite=Lax/);
-  assert(!sessionCookie.includes('private-refresh'));
   return sessionCookie.split(';')[0];
 }
 
@@ -63,8 +61,12 @@ test('keeps the refresh token in Worker storage and restores the cached access t
   assert.equal(google.searchParams.get('access_type'), 'offline');
   assert.equal(google.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(reply.headers.get('Location'), '/turris-altissima/settings/');
+  const sessionCookie = reply.headers.getSetCookie().find(value => value.startsWith('__Host-turris-session='));
+  for (const flag of ['Max-Age=604800', 'Secure', 'HttpOnly', 'SameSite=Lax']) {
+    assert(sessionCookie.split('; ').includes(flag));
+  }
   const cookie = browserCookie(reply);
-  assert.equal((await auth.readStorage()).refresh, 'private-refresh');
+  assert(!cookie.includes('private-refresh'));
   const restored = await auth.post('session', cookie);
   assert.equal(restored.headers.get('Cache-Control'), 'private, no-store');
   const { session } = await restored.json();

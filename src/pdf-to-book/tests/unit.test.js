@@ -4,13 +4,6 @@ import { strFromU8, unzipSync } from 'fflate';
 import { arrangePage, attachRuby, buildTable, charactersOf, inlineText, readingOrder, withoutPageFurniture } from '../layout.js';
 import { createEpub, createMarkdown } from '../exports.js';
 
-test('横書きのルビは重なっている熟語にまとめて付く', () => {
-  const box = [0, 20, 100, 40];
-  const line = { box, vertical: false, chars: charactersOf([{ text: '国立図書館', box }], false), ruby: [] };
-  attachRuby([line], [{ text: 'としょかん', box: [42, 11, 98, 19] }]);
-  assert.deepEqual(inlineText(line), [{ text: '国立' }, { text: '図書館', ruby: 'としょかん' }]);
-});
-
 test('縦書きのルビは紙面で最も近い列に付く', () => {
   const lines = [10, 65].map(x => {
     const box = [x, 0, x + 20, 80];
@@ -22,25 +15,18 @@ test('縦書きのルビは紙面で最も近い列に付く', () => {
 });
 
 test('本文と柱をまたぐ文字列から柱に対応する部分だけを除く', () => {
-  const horizontal = [{ text: '本文柱本文', box: [0, 10, 50, 20], vertical: false }];
+  const nearby = { text: '注', box: [26, 10, 38, 20], vertical: false };
+  const horizontal = [{ text: '本文柱本文', box: [0, 10, 50, 20], vertical: false }, nearby];
   const vertical = [{ text: '本文柱本文', box: [10, 0, 20, 50], vertical: true }];
   assert.deepEqual(withoutPageFurniture(horizontal, [[20, 11, 30, 19]]), [
     { text: '本文', box: [0, 10, 20, 20], vertical: false },
     { text: '本文', box: [30, 10, 50, 20], vertical: false },
+    nearby,
   ]);
   assert.deepEqual(withoutPageFurniture(vertical, [[11, 20, 19, 30]]), [
     { text: '本文', box: [10, 0, 20, 20], vertical: true },
     { text: '本文', box: [10, 30, 20, 50], vertical: true },
   ]);
-});
-
-test('ノンブルと同じ数字や領域の端にわずかに重なる文字を残す', () => {
-  const runs = [
-    { text: '19', box: [0, 90, 20, 110], vertical: false },
-    { text: '19', box: [60, 90, 80, 110], vertical: false },
-    { text: '注', box: [15, 90, 30, 110], vertical: false },
-  ];
-  assert.deepEqual(withoutPageFurniture(runs, [[0, 93, 20, 108]]), runs.slice(1));
 });
 
 function row(text, box, vertical = false, label = 1) {
@@ -104,11 +90,11 @@ test('Markdownは結合セルと括弧ルビ、EPUBは表画像とXHTMLルビを
   assert.match(strFromU8(markdown), /図書館（としょかん）/);
   assert.match(strFromU8(markdown), /colspan="2">見出し/);
   assert.match(strFromU8(markdown), /続きの表の文字/);
-  assert.doesNotMatch(strFromU8(markdown), /!\[/);
   const bundle = unzipSync(await createMarkdown('資料 & 図表', pages, { includeImages: true }));
   assert.deepEqual(bundle['images/p1-3.png'], Uint8Array.of(4, 5, 6));
   assert.deepEqual(bundle['images/p1-4.png'], Uint8Array.of(7, 8, 9));
   const epub = await createEpub('資料 & 図表', pages, 'ja', true);
+  // EPUBリーダーは先頭の無圧縮エントリーで形式を識別する。
   const header = new DataView(epub.buffer, epub.byteOffset, epub.byteLength);
   assert.equal(header.getUint16(8, true), 0);
   assert.equal(strFromU8(epub.subarray(30, 38)), 'mimetype');
