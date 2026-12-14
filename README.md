@@ -1,120 +1,146 @@
 # Static Specimen Box
 
-静的なWebツールをアプリごとに開発し、ひとつの Cloudflare Workerで公開します。公開サイトのトップページは `site/index.html` です。
+複数の静的 Web ツールをアプリごとに独立開発し、ひとつの Cloudflare Worker でまとめて公開するリポジトリです。公開サイトのトップページは `site/index.html` にあります。
 
-## 日本語 WordNet
+## 収録アプリ一覧
+
+| アプリ | ディレクトリ | 概要 |
+| --- | --- | --- |
+| 日本語 WordNet | `src/wordnet` | 日本語 WordNet 2.1 をブラウザ上で検索・閲覧できる辞書アプリ |
+| 動画圧縮ツール | `src/video-compressor` | ブラウザ内の Web Worker で動画を圧縮・トリミングするツール |
+| 一期一会 | `src/ichigo-ichie` | Hugging Face の公開 API から人物データを抽出するツール |
+| img2pdf | `src/img2pdf` | 複数画像を並べ替えてブラウザ内で PDF 化するツール |
+| 画像圧縮ツール | `src/image-compressor` | JPEG・PNG・WebP・AVIF の圧縮とリサイズ、全画面比較を行うツール |
+| PDF黒塗り | `src/pdf-redactor` | 選択範囲に重なる文字を PDF 内部から削除して黒塗りするツール |
+| PDFをテキストデータ化するサイト | `src/pdf-to-book` | ブラウザ内の NDLOCR-Lite で PDF を読み取り、Markdown や EPUB へ変換するツール |
+| turris-altissima | `src/turris-altissima` | Google Drive 上の文献 CSV・Bib・Markdown ノートを管理するライブラリ |
+
+## 各アプリの詳細と開発コマンド
+
+基本の開発手順は各アプリのディレクトリで `npm ci` と `npm run dev` を実行し、配布物の作成には `npm run build` を使います（`ichigo-ichie` のみ依存パッケージがなく `npm run build` のみです）。
+
+### 日本語 WordNet（`src/wordnet`）
+
+Node.js 22.12 以降が必要です。`npm run preview` でビルド後の表示を確認できます。
 
 ```sh
 cd src/wordnet
 npm ci
 npm run dev
+npm run build
 ```
 
-`npm run build` でアプリの配布ファイルを `src/wordnet/dist/` に作ります。ビルドには Node.js 22.12 以降を使用してください。`npm run preview` でビルド結果を確認できます。
+初回検索時に見出し語・読み・別表記・品詞の索引を読み込み、定義・例文・語義詳細・原文 XML は操作に応じて取得します。辞書データは [日本語 WordNet 2.1](https://github.com/bond-lab/wnja/releases/tag/v2.1) を使用しており、[ライセンス](src/wordnet/data/LICENSE.txt) は配布物とアプリ内の About 画面にも同梱しています。
 
-通常検索は、最初の検索時に見出し語・読み・別表記・品詞の索引を読み込みます。定義・例文の検索データ、語義の詳細、原文XMLは、それぞれの操作に応じて取得します。
-
-辞書は [日本語 WordNet 2.1](https://github.com/bond-lab/wnja/releases/tag/v2.1) です。検索と詳細は添付のHTMLに収録されていた辞書データと並び順を使い、原文XMLは公式リリースのものを使っています。データの [ライセンス](src/wordnet/data/LICENSE.txt) は配布ファイルとアプリの About にも含まれます。
-
-## 動画圧縮ツール
+### 動画圧縮ツール（`src/video-compressor`）
 
 ```sh
 cd src/video-compressor
 npm ci
 npm run dev
+npm run build
 ```
 
-`npm run build` で型を検査し、配布ファイルを `src/video-compressor/dist/` に作ります。動画の圧縮とトリミングはブラウザ内の Web Worker で実行します。利用できる保存形式とコーデックはブラウザや端末によって異なります。ライブラリのライセンスとソースの参照先は [THIRD-PARTY-NOTICES.txt](src/video-compressor/public/THIRD-PARTY-NOTICES.txt) にあります。
+動画の圧縮とトリミングはブラウザ内の Web Worker で実行します。選択できる保存形式とコーデックはブラウザや端末に依存します。`npm run build` で型検査と `dist/` 生成を行います。利用ライブラリのライセンスと出典は [THIRD-PARTY-NOTICES.txt](src/video-compressor/public/THIRD-PARTY-NOTICES.txt) に記載しています。
 
-## 一期一会
+### 一期一会（`src/ichigo-ichie`）
 
 ```sh
 cd src/ichigo-ichie
 npm run build
 ```
 
-`index.html`、`app.js`、`style.css` を `dist/` にコピーします。人物データの抽出には、ブラウザから Hugging Face の公開APIを使います。 [NVIDIA Nemotron Personas](https://huggingface.co/collections/nvidia/nemotron-personas)
+`index.html`、`app.js`、`style.css` を `dist/` へコピーします。人物データの抽出には、ブラウザから Hugging Face の公開 API（[NVIDIA Nemotron Personas](https://huggingface.co/collections/nvidia/nemotron-personas)）を呼び出します。
 
-## img2pdf
+### img2pdf（`src/img2pdf`）
 
 ```sh
 cd src/img2pdf
 npm ci
 npm run dev
+npm run build
 ```
 
-画像の読み込み、並べ替え、PDFへの変換はブラウザ内で行います。`npm run build` で配布ファイルを `src/img2pdf/dist/` に作ります。
+画像の読み込み、並べ替え、PDF 変換まですべてブラウザ内で処理します。
 
-## 画像圧縮ツール
+### 画像圧縮ツール（`src/image-compressor`）
 
 ```sh
 cd src/image-compressor
 npm ci
 npm run dev
+npm run build
 ```
 
-JPEG・PNG・WebP・AVIF の静止画をブラウザ内で圧縮します。形式に合わせて圧縮方法を選び、幅と高さの割合または長辺の上限を指定できます。圧縮後のファイルサイズは KB や MB などの単位で表示します。プレビューを選ぶと、元の画像と圧縮後の画像をそれぞれ全画面で確認できます。`npm run build` で配布ファイルを `src/image-compressor/dist/` に作ります。
+JPEG・PNG・WebP・AVIF をブラウザ内で圧縮します。形式に応じた圧縮方式の選択、縮小率または長辺上限の指定、圧縮後サイズの確認、元画像と圧縮後画像の全画面プレビューに対応します。
 
-## PDF黒塗り
+### PDF黒塗り（`src/pdf-redactor`）
 
 ```sh
 cd src/pdf-redactor
 npm ci
 npm run dev
+npm run build
+npx playwright install chromium
+npm test
 ```
 
-ページ上で黒塗り範囲を選ぶと、範囲に重なる文字を PDF の内部から削除します。処理はブラウザ内で行い、範囲外の文字は書き出した PDF でも検索・コピーできます。フォーム、注釈、添付ファイル、文書メタデータは出力から除きます。画像を含む選択ページや、一部のフォントや描画方式を使う PDF では、エラーを表示します。
+ページ上で黒塗り範囲を選ぶと、重なる文字を PDF 内部から削除して書き出します。処理はブラウザ内で完結し、範囲外の文字は出力後も検索・コピーできます。フォーム、注釈、添付ファイル、文書メタデータは出力から取り除きます。画像を含む選択ページや一部フォント・描画方式の PDF ではエラーを表示します。
 
-`npm run build` で配布ファイルを作ります。`npx playwright install chromium` のあと `npm test` を実行すると、範囲外の文字の保持、指定した文字の削除、回転したページ、対応外の PDF の処理を確認できます。PyMuPDF、Pillow、Tesseract の英語データがある環境では、ブラウザテストが生成した `input.pdf` を `tests/audit_export.py` に渡して、独立した文字抽出、黒塗りの描画、OCR でも確認できます。
+PyMuPDF、Pillow、Tesseract の英語データがある環境では、ブラウザテストが出力した `input.pdf` を `tests/audit_export.py` に渡し、独立した文字抽出・描画・OCR で再検証できます。
 
-## PDFをテキストデータ化するサイト
+### PDFをテキストデータ化するサイト（`src/pdf-to-book`）
 
 ```sh
 cd src/pdf-to-book
 npm ci
 npm run dev
+npm run build
+npm test
 ```
 
-PDFを選ぶと、NDLOCR-Lite v2.0.0を使って端末内で読み取ります。読み取り後はMarkdown（.md）、Markdown（画像あり、.zip）、EPUBから選んでダウンロードできます。表はMarkdownではセルを復元し、EPUBでは画像として収録します。構造を判定できない表は、Markdownでは読み取れた文字を、Markdown（画像あり）では表の画像を保存します。
+選んだ PDF を端末内の NDLOCR-Lite v2.0.0 で読み取り、Markdown（`.md`）、画像付き Markdown（`.zip`）、EPUB のいずれかでダウンロードできます。表は Markdown でセル復元、EPUB で画像収録を行います（構造を判定できない表は、Markdown では読み取り文字、画像付き Markdown では表画像を保存します）。
 
-「PDFに埋め込まれた文字を優先する」を有効にすると、使える文字がある箇所はその文字を使い、残りをOCRで読み取ります。「ルビを出力する」は初期状態ではオフです。有効にすると、読みをMarkdownでは全角括弧、EPUBではルビとして出力します。
+- PDF に埋め込まれた文字を優先する: 有効にすると使える埋め込み文字を優先し、残りを OCR で補います。
+- ルビを出力する: 初期状態はオフです。有効にすると Markdown では全角括弧、EPUB ではルビとして出力します。
+- 実行バックエンド: 利用可能な環境では WebGPU を使い、非対応環境では WebAssembly（最大 4 スレッド）へ自動で切り替えます。
 
-モデルとWebAssemblyはサイト自身が配信します。NDL公式モデル（基本約157 MB、表構造用約28 MB）の分割ファイルを `src/pdf-to-book/models/` に収録しています。ブラウザは必要なモデルを組み立て、SHA-256で検証してからキャッシュします。モデルの準備と配布用ファイルの生成は `npm run build`、テストは `npm test` で実行できます。
+NDL 公式モデル（基本約 157 MB、表構造用約 28 MB）の分割ファイルは `src/pdf-to-book/models/` に収録しており、サイト自身から配信します。ブラウザが結合して SHA-256 を検証したうえでキャッシュします。
 
-図表や文字領域の検出には、ブラウザが利用できる場合にWebGPUを使います。利用できない場合はWebAssemblyに自動で切り替え、端末に応じて最大4スレッドで実行します。
-
-
-## turris-altissima
+### turris-altissima（`src/turris-altissima`）
 
 ```sh
 cd src/turris-altissima
 npm ci
 npm run dev
+npm run build
+npm test
 ```
 
-Google Drive と連携する文献ライブラリです。26列 CSV を読み込み、キーワードやタグ式で検索できます。新規の Bib は同じ画面の Bib Formatter で作成します。既存 Bib と Markdown ノートは Drive 上の原本を編集でき、PDF などの原文も登録できます。アプリでの保存後は一覧に反映し、CSV を自動で更新します。CSV の更新に失敗した場合や、Drive 側で直接変更した場合は「一覧・CSV を更新」を押してください。
+Google Drive 上の 26 列 CSV と連携する文献ライブラリです。キーワードやタグ式での検索、画面内 Bib Formatter による新規 Bib 作成、Drive 上の Bib・Markdown ノート編集、PDF などの原文登録に対応します。保存後は一覧と CSV を自動更新します（更新に失敗した場合や Drive 側で直接編集した場合は「一覧・CSV を更新」を押してください）。
 
-Google Drive 接続の対象は `https://static-specimen-box.sasakiy84.net` です。OAuth の「テストユーザー」に登録した Google アカウントで接続し、直下に `Bibs/`、`Originals/`、`Notes/`、`Scripts/` があるルートを選びます。新規 CSV は `Scripts/_entries.csv` に作成します。既存の CSV は同じファイル ID で更新します。書き込み直前に変更を確認するため、初版の編集・採番は一つのルートを一人ずつ操作する運用を想定しています。
+- 接続と運用: `https://static-specimen-box.sasakiy84.net` から、OAuth のテストユーザーに登録した Google アカウントで接続します。直下に `Bibs/`、`Originals/`、`Notes/`、`Scripts/` があるルートフォルダを選びます（新規 CSV は `Scripts/_entries.csv` に作成し、既存 CSV は同じファイル ID で更新します）。採番と編集の競合を防ぐため、1 つのルートを 1 人ずつ操作する前提です。
+- サンプルモード: 「サンプルを見る」から一時データで編集・登録を試せます。文献追加の変換例は `/turris-altissima/new/?sample=1`、LLM 用プロンプトは `/turris-altissima/prompt/` にあります。
+- テストと出典: `npm test` は Node.js と Bun の両方を使います。Bib 変換と PDF メタデータ処理は [Bib Formatter](https://github.com/sasakiy84/bib-formatter/tree/954072af0237d122dfcc44e929626c20d6943038) のソースを統合しています。参考文献・ライブラリの出典は [THIRD_PARTY.md](src/turris-altissima/public/THIRD_PARTY.md) を参照してください。
 
-「サンプルを見る」では、一時データで編集や登録を試せます。文献追加は `/turris-altissima/new/?sample=1` から変換済みの例を開けます。LLM 用プロンプトは `/turris-altissima/prompt/` にあります。サンプルで保存した内容は、サンプルを開いている間だけ保持されます。添付の実データは配布に含めません。型検査と配布ファイルの生成は `npm run build`、回帰テストは `npm test`（Node.js と Bun）が担当します。
+Google Drive 接続の自動更新を有効にする場合は、次の設定を行います。
 
-参考文献の出典とライセンスは [THIRD_PARTY.md](src/turris-altissima/public/THIRD_PARTY.md) にあります。Bib 変換と PDF メタデータの処理は [Bib Formatter](https://github.com/sasakiy84/bib-formatter/tree/954072af0237d122dfcc44e929626c20d6943038) のソースを統合しています。
+1. Google OAuth ウェブクライアントの承認済みリダイレクト URI に `https://static-specimen-box.sasakiy84.net/turris-altissima/auth/callback` を登録します。
+2. 同じクライアントのシークレットを Cloudflare Worker `static-specimen-box` の Secret `BIBLIOGRAPHY_GOOGLE_CLIENT_SECRET` に設定します。
 
-Google Drive 接続を自動更新するには、OAuth ウェブクライアントの承認済みリダイレクト URI に `https://static-specimen-box.sasakiy84.net/turris-altissima/auth/callback` を登録します。同じクライアントのシークレットを Cloudflare の `static-specimen-box` Worker の Secret `BIBLIOGRAPHY_GOOGLE_CLIENT_SECRET` に設定します。
-
-設定後、サイトから一度 Google Drive への接続を許可すると、Worker が Durable Object に更新トークンを保存し、必要に応じてアクセストークンを更新します。ブラウザを閉じても同じブラウザで接続を復元します。アプリの接続期限は最長90日です。Google の OAuth 公開ステータスが「テスト」の場合、Drive の更新トークンは発行から7日で期限切れになります。Worker のシークレットが未設定の環境では、従来の短期接続を使います。
+設定後に一度接続を許可すると、Worker が Durable Object へ更新トークンを保存してアクセストークンを自動更新します。接続期限は最長 90 日ですが、Google OAuth の公開ステータスが「テスト」の場合は更新トークンが 7 日で期限切れになります。Secret 未設定の環境では短期接続で動作します。
 
 ## アプリの追加と公開
 
-アプリごとに `src/<アプリ名>/` を作り、独立した `package.json` を置きます。手元で変更したアプリの `npm run build` を実行し、ソースと `dist/` を一緒にコミットします。追加時は `site/index.html` にリンクを足します。
+1. `src/<アプリ名>/` を作成し、独立した `package.json` を配置します。
+2. 変更したアプリで `npm run build` を実行し、ソースと `dist/` を一緒にコミットします。新規アプリの場合は `site/index.html` にリンクを追加します。
+3. `main` ブランチへ push すると、GitHub Actions が `site/` と各アプリの `dist/` を `_site/`（各アプリは `_site/<アプリ名>/`）へ集約し、Wrangler で Cloudflare Worker `static-specimen-box` へデプロイします。
 
-GitHub Actions は `site/` と各アプリの `dist/` を `_site/` に集約します。アプリの `dist/` は `_site/<アプリ名>/` に置きます。Actions は `_site/` を Wrangler で `static-specimen-box` Worker に送ります。
+リポジトリの GitHub Actions Secrets には次の 2 件を登録します。
 
-GitHub のリポジトリに以下の Actions シークレットを登録します。公開対象は `main` ブランチです。
+| 名前 | 内容 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | 対象 Worker をデプロイできる API トークン |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID |
 
-| 種別 | 名前 | 値 |
-| --- | --- | --- |
-| Secret | `CLOUDFLARE_API_TOKEN` | 対象 Worker をデプロイできる API トークン |
-| Secret | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウントID |
-
-独自ドメインは Cloudflare ダッシュボードで `static-specimen-box` を開き、**Settings → Domains & Routes → Add → Custom domain** から登録します。
+独自ドメインは Cloudflare ダッシュボードの `static-specimen-box` から Settings → Domains & Routes → Add → Custom domain で登録します。
